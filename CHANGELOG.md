@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the **Folio was updated** window on the screen. A long list of changes now scrolls inside the window, which used to grow past the bottom edge and leave its OK button out of reach.
+
 ## 1.0.1
 
 Major cross-platform upgrade turning Folio into a versatile offline read-aloud platform for Linux and Windows.

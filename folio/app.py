@@ -2,6 +2,7 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import date
 from hashlib import sha256
 import json
+import math
 import multiprocessing
 from pathlib import Path
 import shutil
@@ -9,11 +10,11 @@ from tempfile import TemporaryDirectory
 import threading
 
 from PySide6.QtCore import QProcess, QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut, QTextDocument
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
-    QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-    QMenu, QMessageBox, QProgressDialog, QPushButton, QSlider, QSpinBox,
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QMenu, QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSlider, QSpinBox,
     QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -73,6 +74,43 @@ def release_prompt(parent, tag, page, checking):
     box.setCheckBox(box.check)
     box.check.setChecked(checking)
     return box
+
+
+class WhatsNew(QDialog):
+    """Say that Folio was updated and what changed.
+
+    A long list of changes scrolls inside the window, which never grows past the screen.
+    """
+
+    def __init__(self, parent, description, changes):
+        super().__init__(parent)
+        self.setWindowTitle('Folio was updated')
+        available = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+        width = min(560, available.width() - 80)
+        heading = QLabel(description)
+        heading.setWordWrap(True)
+        self.changes = QPlainTextEdit(changes)
+        self.changes.setReadOnly(True)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok)
+        buttons.accepted.connect(self.accept)
+        column = QVBoxLayout(self)
+        column.addWidget(heading)
+        column.addWidget(self.changes)
+        column.addWidget(buttons)
+        if not changes:
+            self.changes.hide()
+            return
+        # The heading, the button and the window frame keep their room on the screen.
+        limit = max(120, available.height() - 240)
+        # A plain text view has no text layout before it is shown, so the list is measured
+        # on a document of its own that has the same text and font. The view needs a
+        # pixel or two more than that document, and a little slack covers it.
+        self.changes.ensurePolished()
+        measure = QTextDocument(changes)
+        measure.setDefaultFont(self.changes.font())
+        measure.setTextWidth(width - 2 * self.changes.frameWidth())
+        wanted = math.ceil(measure.size().height()) + 2 * self.changes.frameWidth() + 4
+        self.changes.setFixedSize(width, min(wanted, limit))
 
 
 class Reader(QMainWindow):
@@ -727,7 +765,7 @@ class Reader(QMainWindow):
         known = self.settings.value('knownBuild', '', type=str)
         self.settings.setValue('knownBuild', current)
         if known and known != current:
-            QMessageBox.information(self, 'Folio was updated', f'{description}\n\n{notes()}')
+            WhatsNew(self, description, notes()).exec()
 
     def check_for_release(self):
         """Ask the project's releases, at most once a day, whether a newer version exists."""

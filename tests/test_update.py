@@ -10,11 +10,12 @@ from unittest.mock import MagicMock, patch
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PySide6.QtCore import QSettings, QUrl  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtCore import QSettings, Qt, QUrl  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from folio import __version__, update  # noqa: E402
-from folio.app import Reader, release_prompt  # noqa: E402
+from folio.app import Reader, WhatsNew, release_prompt  # noqa: E402
 from folio.update import LATEST, RELEASES, build, latest_release, newer, notes, version  # noqa: E402
 
 
@@ -102,18 +103,52 @@ class ReaderTests(unittest.TestCase):
 
     def test_a_replaced_build_is_announced_once(self):
         with patch('folio.app.build', return_value=('build 1', 'Folio now runs the build of 1 January.')), \
-             patch.object(QMessageBox, 'information') as said:
+             patch('folio.app.WhatsNew') as said:
             Reader().close()
             said.assert_not_called()  # the first run has nothing to compare with
             Reader().close()
             said.assert_not_called()  # the same files again
         with patch('folio.app.build', return_value=('build 2', 'Folio now runs the build of 2 January.')), \
              patch('folio.app.notes', return_value='- Reads faster.'), \
-             patch.object(QMessageBox, 'information') as said:
+             patch('folio.app.WhatsNew') as said:
             Reader().close()
         said.assert_called_once()
-        self.assertEqual(said.call_args.args[1], 'Folio was updated')
-        self.assertEqual(said.call_args.args[2], 'Folio now runs the build of 2 January.\n\n- Reads faster.')
+        self.assertEqual(said.call_args.args[1:], ('Folio now runs the build of 2 January.', '- Reads faster.'))
+        said.return_value.exec.assert_called_once_with()
+
+    def test_the_window_never_leaves_the_screen_and_leaves_nothing_out(self):
+        changes = '\n'.join(f'- Change {number}.' for number in range(400))
+        notice = WhatsNew(None, 'Folio now runs the build of 2 January.', changes)
+        self.addCleanup(notice.deleteLater)
+        screen = (notice.screen() or QApplication.primaryScreen()).availableGeometry()
+        notice.show()
+        self.app.processEvents()
+        self.assertLessEqual(notice.frameGeometry().height(), screen.height())
+        self.assertEqual(notice.changes.toPlainText(), changes)
+        self.assertGreater(notice.changes.verticalScrollBar().maximum(), 0)  # it scrolls
+
+    def test_enter_and_escape_close_the_window_from_the_list(self):
+        for key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape):
+            with self.subTest(key=key.name):
+                notice = WhatsNew(None, 'Folio now runs the build of 2 January.', '- Reads faster.')
+                self.addCleanup(notice.deleteLater)
+                notice.show()
+                self.app.processEvents()
+                self.assertIs(notice.focusWidget(), notice.changes)  # the list is where the focus starts
+                QTest.keyClick(notice.focusWidget(), key)
+                self.assertFalse(notice.isVisible())
+
+    def test_a_short_list_is_shown_whole_and_no_list_is_not_shown(self):
+        short = WhatsNew(None, 'Folio now runs the build of 2 January.', '- Reads faster.')
+        self.addCleanup(short.deleteLater)
+        short.show()
+        self.app.processEvents()
+        self.assertEqual(short.changes.verticalScrollBar().maximum(), 0)
+        self.assertLess(short.sizeHint().height(), 300)
+        none = WhatsNew(None, 'Folio now runs the build of 2 January.', '')
+        self.addCleanup(none.deleteLater)
+        self.assertTrue(none.changes.isHidden())
+        self.assertLess(none.sizeHint().height(), 150)
 
     def test_the_release_check_runs_once_a_day_and_only_when_enabled(self):
         with patch('folio.app.threading.Thread') as ask:

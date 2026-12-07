@@ -564,9 +564,18 @@ QMenu::item:selected {{
     background: {p['accent_soft']};
     color: {p['text']};
 }}
-QMessageBox {{
+QMessageBox, WhatsNew {{
     background: {p['surface']};
     color: {p['text']};
+}}
+WhatsNew QPlainTextEdit {{
+    background: {p['surface_alt']};
+    color: {p['text']};
+    border: 1px solid {p['border']};
+    border-radius: 8px;
+    padding: 10px;
+    selection-background-color: {p['accent']};
+    selection-color: {p['accent_text']};
 }}
 """
 
